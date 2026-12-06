@@ -2382,41 +2382,6 @@ test.describe("hints", () => {
 });
 
 test.describe("card controls", () => {
-  test("remembers disabled letter shortcuts while keeping controls usable", async ({ page }) => {
-    // Given: letter shortcuts are disabled in settings.
-    await openPlayer(page, HINT_DECK);
-    await page.getByTestId("settings-toggle").click();
-    await page.getByRole("checkbox", { name: "Single-letter shortcuts", exact: true }).uncheck();
-    await page.keyboard.press("Escape");
-
-    // When: the preference is restored after a reload.
-    await page.reload();
-    await page.evaluate(deck => window.CRAM_PLAYER.setDeck(deck), HINT_DECK);
-    await page.keyboard.press("h");
-    await page.keyboard.press("a");
-
-    // Then: letters do nothing, but explicit controls and arrow navigation still work.
-    await expect(page.getByTestId("card-hint")).toBeHidden();
-    await expect(page.getByTestId("card-answer")).toBeHidden();
-    await expect(page.getByTestId("reveal-answer")).not.toHaveAttribute("aria-keyshortcuts");
-    await page.getByTestId("reveal-answer").click();
-    await expect(page.getByTestId("card-answer")).toBeVisible();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByTestId("card-prompt")).toHaveText(HINT_DECK.cards[1].prompt);
-
-    // When: shortcuts are enabled again while a cloze answer is in progress.
-    await page.keyboard.press("ArrowRight");
-    await page.getByTestId("cloze-input").fill("draft");
-    await page.getByTestId("settings-toggle").click();
-    await page.getByRole("checkbox", { name: "Single-letter shortcuts", exact: true }).check();
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("h");
-
-    // Then: enabling shortcuts preserves the draft and restores hint activation.
-    await expect(page.getByTestId("cloze-input")).toHaveValue("draft");
-    await expect(page.getByTestId("card-hint")).toBeVisible();
-  });
-
   test("keeps card shortcuts out of the theme selector", async ({ page }) => {
     // Given: the learner is using a native selection control in settings.
     await openPlayer(page, HINT_DECK);
@@ -2500,11 +2465,6 @@ test.describe("card controls", () => {
       await expect(retry).toBeInViewport({ ratio: 0.99 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await retry.click();
-      await page.getByTestId("settings-toggle").click();
-      const shortcuts = page.getByRole("checkbox", { name: "Single-letter shortcuts", exact: true });
-      await shortcuts.scrollIntoViewIfNeeded();
-      await expect(shortcuts).toBeInViewport({ ratio: 0.99 });
-      await shortcuts.uncheck();
     });
   }
 
@@ -2546,6 +2506,15 @@ test.describe("card controls", () => {
     await expect(page.getByTestId("card-hint")).toBeHidden();
     await expect(page.getByTestId("card-answer")).toBeVisible();
     expect(await page.evaluate(() => window.CRAM_PLAYER.getGrade("hint-basic-card"))).toBeUndefined();
+    await expect(page.getByTestId("card-answer")).toHaveCSS("outline-style", "none");
+
+    // And: 1 and 2 grade the revealed answer.
+    await expect(page.getByTestId("grade-known")).toHaveAttribute("aria-keyshortcuts", "2");
+    await expect(page.getByTestId("grade-missed")).toHaveAttribute("aria-keyshortcuts", "1");
+    await page.keyboard.press("1");
+    expect(await page.evaluate(() => window.CRAM_PLAYER.getGrade("hint-basic-card"))).toBe("missed");
+    await page.keyboard.press("2");
+    expect(await page.evaluate(() => window.CRAM_PLAYER.getGrade("hint-basic-card"))).toBe("known");
 
     // And: the arrow keys navigate while the removed N/P mnemonics do nothing.
     await page.keyboard.press("n");
@@ -2556,6 +2525,12 @@ test.describe("card controls", () => {
     await expect(page.getByTestId("card-prompt")).toHaveText(HINT_DECK.cards[1].prompt);
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByTestId("card-prompt")).toHaveText(HINT_DECK.cards[0].prompt);
+  });
+
+  test("reveals the answer with Space", async ({ page }) => {
+    await openPlayer(page, HINT_DECK);
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("card-answer")).toBeVisible();
   });
 
   test("does not trigger global shortcuts while typing a cloze answer", async ({ page }) => {
