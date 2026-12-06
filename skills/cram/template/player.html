@@ -3608,12 +3608,14 @@
           return;
         }
 
-        const key = event.key.toLowerCase();
+        // Physical key position, so shortcuts also work under non-Latin layouts (e.g. Korean "ㅁ" on A).
+        const key = { KeyA: "a", KeyH: "h", Digit1: "1", Digit2: "2", Numpad1: "1", Numpad2: "2" }[event.code]
+          ?? event.key.toLowerCase();
         if (key === "h" && triggerCardShortcut("H")) {
           event.preventDefault();
         } else if ((key === "a" || key === "1" || key === "2") && triggerCardShortcut(key.toUpperCase())) {
           event.preventDefault();
-        } else if (event.key === " " && !(target instanceof HTMLButtonElement) && triggerCardShortcut("A")) {
+        } else if (event.code === "Space" && !(target instanceof HTMLButtonElement) && triggerCardShortcut("A")) {
           event.preventDefault();
         } else if (event.key === "ArrowLeft") {
           event.preventDefault();

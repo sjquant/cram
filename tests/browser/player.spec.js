@@ -2527,6 +2527,17 @@ test.describe("card controls", () => {
     await expect(page.getByTestId("card-prompt")).toHaveText(HINT_DECK.cards[0].prompt);
   });
 
+  test("triggers letter shortcuts by key position under a non-Latin layout", async ({ page }) => {
+    await openPlayer(page, HINT_DECK);
+    // Korean layout: the physical H and A keys produce "ㅗ" and "ㅁ".
+    await page.evaluate(() => {
+      for (const [key, code] of [["ㅗ", "KeyH"], ["ㅁ", "KeyA"]]) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true }));
+      }
+    });
+    await expect(page.getByTestId("card-answer")).toBeVisible();
+  });
+
   test("reveals the answer with Space", async ({ page }) => {
     await openPlayer(page, HINT_DECK);
     await page.keyboard.press("Space");
