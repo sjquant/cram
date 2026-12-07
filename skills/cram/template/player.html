@@ -107,11 +107,13 @@
 
     button:focus-visible,
     input:focus-visible,
-    a:focus-visible,
-    [tabindex="-1"]:focus-visible {
+    a:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 3px;
     }
+
+    /* Revealed answers and hints take focus for screen readers, not as a highlight. */
+    [tabindex="-1"]:focus-visible { outline: none; }
 
     button:disabled {
       cursor: not-allowed;
@@ -1599,13 +1601,6 @@
               <small data-i18n>Requeue missed cards during this session.</small>
             </span>
           </label>
-          <label class="player__settings-option">
-            <input type="checkbox" id="shortcuts-toggle" aria-labelledby="shortcuts-label" checked>
-            <span class="player__settings-option-text">
-              <strong id="shortcuts-label" data-i18n>Single-letter shortcuts</strong>
-              <small data-i18n>A reveals answers; H reveals hints.</small>
-            </span>
-          </label>
           <div class="player__order-settings" role="group" aria-labelledby="order-label">
             <div class="player__order-label">
               <span id="order-label" data-i18n>Study order</span>
@@ -1776,7 +1771,6 @@
         resetRequest: document.getElementById("settings-reset-progress"),
         resetWarning: document.getElementById("reset-warning"),
         cancelReset: document.getElementById("cancel-reset"),
-        shortcutsToggle: document.getElementById("shortcuts-toggle"),
         status: document.getElementById("player-status"),
         announcer: document.getElementById("card-announcer")
       };
@@ -1785,7 +1779,6 @@
       const PROMPT_ID = "card-prompt";
       const THEME_STORAGE_KEY = "cram:theme";
       const APPEARANCE_STORAGE_KEY = "cram:appearance";
-      const SHORTCUTS_STORAGE_KEY = "cram:shortcuts:v1";
       const REQUIRED_DRILL_STREAK = 2;
 
       const cardTypes = Object.create(null);
@@ -1829,31 +1822,6 @@
         refs.themeSelect.value = document.documentElement.dataset.theme || "paper";
         refs.appearanceSelect.value = document.documentElement.dataset.appearance || "";
         updateCramModeToggle();
-      }
-
-      function initializeShortcuts() {
-        try {
-          refs.shortcutsToggle.checked = window.localStorage.getItem(SHORTCUTS_STORAGE_KEY) !== "off";
-        } catch {
-          // The setting remains available for this session without browser storage.
-        }
-      }
-
-      function setShortcutsPreference() {
-        try {
-          window.localStorage.setItem(SHORTCUTS_STORAGE_KEY, refs.shortcutsToggle.checked ? "on" : "off");
-        } catch {
-          // Keep the in-memory choice when browser storage is unavailable.
-        }
-        updateCardShortcuts();
-      }
-
-      function updateCardShortcuts() {
-        refs.cardContent.querySelectorAll("button[data-shortcut]").forEach((button) => {
-          if (refs.shortcutsToggle.checked) button.setAttribute("aria-keyshortcuts", button.dataset.shortcut);
-          else button.removeAttribute("aria-keyshortcuts");
-          button.querySelector("kbd").hidden = !refs.shortcutsToggle.checked;
-        });
       }
 
       function setAppearancePreference(preference) {
@@ -2250,7 +2218,6 @@
           refs.cardContent.replaceChildren(createPromptElement(t("This card could not be rendered.")));
           setStatus(error instanceof Error ? error.message : t("The card renderer failed."), true);
         }
-        updateCardShortcuts();
         updateProgress();
         announceCard();
         saveSession();
@@ -2365,6 +2332,9 @@
           button.type = "button";
           button.dataset.testid = `grade-${grade}`;
           button.setAttribute("aria-pressed", "false");
+          const shortcut = grade === BASIC_GRADES.KNOWN ? "2" : "1";
+          button.setAttribute("aria-keyshortcuts", shortcut);
+          appendShortcutLabel(button, shortcut);
           return button;
         }
       }
@@ -3586,7 +3556,6 @@
 
       refs.settingsPanel.addEventListener("change", (event) => {
         if (event.target === refs.cramModeToggle) setCramMode(event.target.checked);
-        if (event.target === refs.shortcutsToggle) setShortcutsPreference();
       });
 
       document.addEventListener("click", (event) => {
@@ -3639,10 +3608,14 @@
           return;
         }
 
-        const key = event.key.toLowerCase();
+        // Physical key position, so shortcuts also work under non-Latin layouts (e.g. Korean "ㅁ" on A).
+        const key = { KeyA: "a", KeyH: "h", Digit1: "1", Digit2: "2", Numpad1: "1", Numpad2: "2" }[event.code]
+          ?? event.key.toLowerCase();
         if (key === "h" && triggerCardShortcut("H")) {
           event.preventDefault();
-        } else if (key === "a" && triggerCardShortcut("A")) {
+        } else if ((key === "a" || key === "1" || key === "2") && triggerCardShortcut(key.toUpperCase())) {
+          event.preventDefault();
+        } else if (event.code === "Space" && !(target instanceof HTMLButtonElement) && triggerCardShortcut("A")) {
           event.preventDefault();
         } else if (event.key === "ArrowLeft") {
           event.preventDefault();
@@ -3656,7 +3629,7 @@
       // Renderers declare keyboard actions through the standard aria-keyshortcuts
       // attribute, so the shell never needs to know their private test ids or markup.
       function triggerCardShortcut(shortcut) {
-        if (!refs.shortcutsToggle.checked || refs.player.dataset.state !== "ready") return false;
+        if (refs.player.dataset.state !== "ready") return false;
         const expected = shortcut.toLowerCase();
         const button = [...refs.cardContent.querySelectorAll("button[aria-keyshortcuts]")]
           .find((candidate) => {
@@ -3705,7 +3678,6 @@
 
       initializeTranslations();
       initializeTheme();
-      initializeShortcuts();
 
       setDeck(window.__DECK__);
     })();

@@ -35,7 +35,7 @@ open its [HTML file](examples/http-caching-essentials.html) from a local clone.
 
 ## Make your first quiz
 
-You'll need a supported AI agent and system `python3` to create a quiz.
+You'll need a supported AI agent and system `python3` (3.10 or later) to create a quiz.
 The renderer requires no additional Python packages.
 
 ### 1. Install the skill
@@ -123,9 +123,6 @@ the browser when storage is available. Saved sessions belong to the same deck
 in the same browser; changing the deck's card content starts a new session.
 To start over partway through, use **Reset progress** in Settings; after a
 warning, it clears that deck's answers and place while keeping your settings.
-
-Settings lets you turn off the A/H single-letter shortcuts; the choice is
-remembered when browser storage is available.
 
 </details>
 
