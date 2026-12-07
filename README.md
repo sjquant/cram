@@ -35,7 +35,7 @@ open its [HTML file](examples/http-caching-essentials.html) from a local clone.
 
 ## Make your first quiz
 
-You'll need a supported AI agent and system `python3` to create a quiz.
+You'll need a supported AI agent and system `python3` (3.10 or later) to create a quiz.
 The renderer requires no additional Python packages.
 
 ### 1. Install the skill
