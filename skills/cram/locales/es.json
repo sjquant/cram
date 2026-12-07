@@ -112,6 +112,7 @@
   "Explanation:": "Explicación:",
   "Hint:": "Pista:",
   "Card {position} of {total}. {content}": "Tarjeta {position} de {total}. {content}",
+  "Progress could not be synced. It may be lost when you close the browser.": "No se pudo sincronizar el progreso. Puede perderse al cerrar el navegador.",
   "Progress could not be saved. Try again.": "No se pudo guardar el progreso. Inténtalo de nuevo.",
   "basic": "básica",
   "mcq": "opción múltiple",

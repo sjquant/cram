@@ -112,6 +112,7 @@
   "Explanation:": "解析：",
   "Hint:": "提示：",
   "Card {position} of {total}. {content}": "第{position}张，共{total}张。{content}",
+  "Progress could not be synced. It may be lost when you close the browser.": "无法同步进度。关闭浏览器后进度可能会丢失。",
   "Progress could not be saved. Try again.": "无法保存进度，请重试。",
   "basic": "基础",
   "mcq": "选择题",
