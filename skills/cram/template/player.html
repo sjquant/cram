@@ -1512,18 +1512,158 @@
     }
   </style>
   <script>
-    (() => {
+    const cramKeys = Object.freeze({
+      theme: "cram:theme",
+      appearance: "cram:appearance",
+      grades: (deckId) => `fc:${deckId}:v1`,
+      session: (deckId) => `fc:${deckId}:session`
+    });
+
+    // The player's only access to saved progress and preferences. It is browser
+    // storage, mirrored to the viewer's private database in a Claude Artifact,
+    // whose frame can lose browser storage when the browser quits.
+    const cramStorage = (() => {
+      const browser = {
+        getItem: (key) => window.localStorage.getItem(key),
+        setItem: (key, value) => window.localStorage.setItem(key, value),
+        removeItem: (key) => window.localStorage.removeItem(key),
+        open: (deckId, showDeck) => showDeck()
+      };
+      return typeof window.claude?.use === "function" ? withArtifactDatabase(browser) : browser;
+
+      function withArtifactDatabase(browser) {
+        let syncedKeys = [];
+        let savedAtKey = "";
+        let doc = null;
+        let reportSync = () => {};
+        let dirty = false;
+        let saving = false;
+
+        return {
+          getItem: browser.getItem,
+          setItem(key, value) {
+            const changed = browser.getItem(key) !== value;
+            browser.setItem(key, value);
+            if (changed) noteChange(key);
+          },
+          removeItem(key) {
+            const changed = browser.getItem(key) !== null;
+            browser.removeItem(key);
+            if (changed) noteChange(key);
+          },
+          open
+        };
+
+        // Shows the deck with the more recently saved of the browser and database
+        // copies, then keeps the database up to date. onSync receives whether it works.
+        async function open(deckId, showDeck, onSync) {
+          let database = null;
+          let browserIsNewer = false;
+          let failed = false;
+          const keys = [cramKeys.session(deckId), cramKeys.grades(deckId), cramKeys.theme, cramKeys.appearance];
+          savedAtKey = `fc:${deckId}:saved-at`;
+          try {
+            const found = await Promise.race([
+              read(deckId),
+              new Promise((_, reject) => setTimeout(reject, 10000))
+            ]);
+            if (found) {
+              const savedAt = Number(browser.getItem(savedAtKey));
+              if (found.saved && found.saved.savedAt >= savedAt) {
+                for (const key of keys) {
+                  if (typeof found.saved.values[key] === "string") browser.setItem(key, found.saved.values[key]);
+                  else browser.removeItem(key);
+                }
+                browser.setItem(savedAtKey, String(found.saved.savedAt));
+              } else {
+                // A blank visit must not create a copy that outranks another browser's grades.
+                browserIsNewer = savedAt > 0 || browser.getItem(cramKeys.grades(deckId)) !== null;
+              }
+              database = found.doc;
+            }
+          } catch {
+            failed = true;
+          }
+          // Showing the deck writes a session by itself, so changes count only afterwards.
+          showDeck();
+          syncedKeys = keys;
+          doc = database;
+          reportSync = onSync;
+          if (browserIsNewer) upload();
+          if (failed) onSync(false);
+        }
+
+        // Resolves null where this view of the artifact has no per-viewer database.
+        async function read(deckId) {
+          const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+          const userId = await user?.id();
+          if (!db || !userId) return null;
+          const found = db.doc(`data/users/${userId}/${deckId}`);
+          return { doc: found, saved: (await found.get()).data() };
+        }
+
+        function noteChange(key) {
+          // A browser that has never synced must not start to look newer than the database.
+          if (syncedKeys.includes(key) && (doc || browser.getItem(savedAtKey))) upload();
+        }
+
+        function upload() {
+          browser.setItem(savedAtKey, String(Date.now()));
+          dirty = true;
+          save();
+        }
+
+        async function save() {
+          if (!doc || saving) return;
+          saving = true;
+          try {
+            await null; // Changes made in the same task go out as one write.
+            while (dirty) {
+              dirty = false;
+              const entries = syncedKeys.map((key) => [key, browser.getItem(key)]);
+              await write({
+                savedAt: Number(browser.getItem(savedAtKey)),
+                values: Object.fromEntries(entries.filter(([, value]) => value !== null))
+              });
+              reportSync(true);
+            }
+          } catch (error) {
+            // Errors such as read-only access or an oversized document end writing for this visit.
+            if (/^(invalid_argument|quota_exceeded|revoked|not_granted|transform_error|capability_\w+)$/.test(error?.code)) {
+              doc = null;
+            }
+            reportSync(false);
+          }
+          saving = false;
+        }
+
+        async function write(data) {
+          try {
+            await doc.set(data);
+          } catch (error) {
+            if (error?.code !== "unavailable") throw error;
+            await new Promise((resolve) => setTimeout(resolve, 500 + Math.random() * 500));
+            await doc.set(data);
+          }
+        }
+      }
+    })();
+
+    function applyStoredPreferences() {
       try {
-        const preference = window.localStorage.getItem("cram:theme");
+        const preference = cramStorage.getItem(cramKeys.theme);
         if (/^(paper|focus|sprint)$/.test(preference)) {
           document.documentElement.dataset.theme = preference;
         }
-        const appearance = window.localStorage.getItem("cram:appearance");
+        const appearance = cramStorage.getItem(cramKeys.appearance);
         if (/^(light|dark)$/.test(appearance)) document.documentElement.dataset.appearance = appearance;
+        else delete document.documentElement.dataset.appearance;
       } catch {
         // Theme preferences are optional; the system color scheme remains the fallback.
       }
-    })();
+    }
+
+    applyStoredPreferences();
   </script>
 </head>
 <body>
@@ -1777,8 +1917,6 @@
 
       const NAVIGATION_HINT = t("Use the arrow keys to move through the deck.");
       const PROMPT_ID = "card-prompt";
-      const THEME_STORAGE_KEY = "cram:theme";
-      const APPEARANCE_STORAGE_KEY = "cram:appearance";
       const REQUIRED_DRILL_STREAK = 2;
 
       const cardTypes = Object.create(null);
@@ -1815,7 +1953,9 @@
         drilledCards: Object.create(null),
         freshAttempts: new Set(),
         processedAttempts: new Set(),
-        persistenceWarning: ""
+        persistenceWarning: "",
+        // Outlives card changes: the database stays behind until a save succeeds.
+        syncWarning: ""
       };
 
       function initializeTheme() {
@@ -1830,8 +1970,8 @@
         else document.documentElement.removeAttribute("data-appearance");
         refs.appearanceSelect.value = preference;
         try {
-          if (preference) window.localStorage.setItem(APPEARANCE_STORAGE_KEY, preference);
-          else window.localStorage.removeItem(APPEARANCE_STORAGE_KEY);
+          if (preference) cramStorage.setItem(cramKeys.appearance, preference);
+          else cramStorage.removeItem(cramKeys.appearance);
         } catch {}
       }
 
@@ -1843,8 +1983,8 @@
         // Changing theme leaves the current card and unfinished input intact.
         updateReviewScrollCue();
         try {
-          if (preference) window.localStorage.setItem(THEME_STORAGE_KEY, preference);
-          else window.localStorage.removeItem(THEME_STORAGE_KEY);
+          if (preference) cramStorage.setItem(cramKeys.theme, preference);
+          else cramStorage.removeItem(cramKeys.theme);
         } catch {
           // The current session remains usable when preferences cannot be saved.
         }
@@ -2905,8 +3045,9 @@
 
       function setStatus(message, isError = false) {
         let text = message || "";
-        if (state.persistenceWarning && !isError) {
-          text = state.persistenceWarning;
+        const warning = state.persistenceWarning || state.syncWarning;
+        if (warning && !isError) {
+          text = warning;
           isError = true;
         }
         // Rewriting a live region re-announces it, so an unchanged hint stays untouched
@@ -3229,7 +3370,7 @@
         return Boolean(gradeValidator(grade, card));
       }
 
-      // This boundary owns localStorage keys, validation, conflict retries, and the
+      // This boundary owns progress keys, validation, conflict retries, and the
       // recovery path after a failed reset. The player only sees load/save/reset/sync.
       function createProgressStore() {
         const pendingWrites = new WeakMap();
@@ -3240,7 +3381,7 @@
           const key = getProgressKey(deck);
           if (!key) return Object.create(null);
           try {
-            const stored = window.localStorage.getItem(key);
+            const stored = cramStorage.getItem(key);
             if (stored === null) return Object.create(null);
             const parsed = JSON.parse(stored);
             if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -3322,8 +3463,8 @@
               const serialized = JSON.stringify(
                 Object.assign(Object.create(null), persistedGrades, currentGrades)
               );
-              window.localStorage.setItem(key, serialized);
-              if (window.localStorage.getItem(key) === serialized) return true;
+              cramStorage.setItem(key, serialized);
+              if (cramStorage.getItem(key) === serialized) return true;
             }
             return false;
           } catch {
@@ -3333,7 +3474,7 @@
 
         function clear(key) {
           try {
-            window.localStorage.removeItem(key);
+            cramStorage.removeItem(key);
             return true;
           } catch {
             return false;
@@ -3342,7 +3483,7 @@
 
         function getProgressKey(deck) {
           if (!deck || typeof deck.id !== "string" || !deck.id.trim()) return null;
-          return `fc:${deck.id}:v1`;
+          return cramKeys.grades(deck.id);
         }
       }
 
@@ -3351,7 +3492,7 @@
       function saveSession() {
         if (!state.deck || !state.deck.id || !state.sessionCards.length) return;
         try {
-          window.localStorage.setItem(`fc:${state.deck.id}:session`, JSON.stringify({
+          cramStorage.setItem(cramKeys.session(state.deck.id), JSON.stringify({
             // Keep only a fixed-size content fingerprint here.  The card bodies
             // are already present in the page and must not be duplicated into
             // persistent browser storage.
@@ -3401,14 +3542,14 @@
 
       function restoreSession() {
         try {
-          const key = `fc:${state.deck.id}:session`;
-          const saved = JSON.parse(window.localStorage.getItem(key));
+          const key = cramKeys.session(state.deck.id);
+          const saved = JSON.parse(cramStorage.getItem(key));
           if (!saved || saved.fingerprint !== getDeckFingerprint()) {
             // Remove sessions written by older players: they duplicated the full
             // deck, so leaving one behind would retain private card content even
             // after this version has stopped using it.
             if (saved && Object.hasOwn(saved, "deck")) {
-              try { window.localStorage.removeItem(key); } catch {}
+              try { cramStorage.removeItem(key); } catch {}
             }
             return "ready";
           }
@@ -3676,10 +3817,18 @@
         return translation.replace(/\{(\w+)\}/g, (_, name) => String(parameters[name]));
       }
 
-      initializeTranslations();
-      initializeTheme();
+      function showSyncState(synced) {
+        state.syncWarning = synced ? "" : t("Progress could not be synced. It may be lost when you close the browser.");
+        if (!synced) setStatus(state.syncWarning, true);
+      }
 
-      setDeck(window.__DECK__);
+      initializeTranslations();
+
+      cramStorage.open(window.__DECK__?.id, () => {
+        applyStoredPreferences();
+        initializeTheme();
+        setDeck(window.__DECK__);
+      }, showSyncState);
     })();
   </script>
 </body>

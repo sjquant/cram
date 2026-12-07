@@ -84,6 +84,8 @@ or retry only the cards you missed.
 
 You can reopen the file offline or send it to someone else. Your study
 progress stays in your browser; it isn't included when you share the file.
+If you ask your agent to publish the quiz as a Claude Artifact, each signed-in
+viewer's progress is also saved there, privately, when their access allows it.
 
 Want to send a link instead? [Share your quiz with free hosting →](docs/sharing.md)
 
@@ -121,6 +123,8 @@ order** returns to the source order. Retry rounds keep their missed-card scope.
 Session order, position, results, and Cram-mode repeat attempts are saved in
 the browser when storage is available. Saved sessions belong to the same deck
 in the same browser; changing the deck's card content starts a new session.
+A quiz published as a Claude Artifact also restores them for the same signed-in
+viewer elsewhere.
 To start over partway through, use **Reset progress** in Settings; after a
 warning, it clears that deck's answers and place while keeping your settings.
 

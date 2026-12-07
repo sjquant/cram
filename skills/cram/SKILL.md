@@ -32,6 +32,12 @@ repository checkout).
 Use `--language <code>` for the requested player UI language; it does not
 translate card content. See `--help` for supported codes and options.
 
+## Publish as a Claude Artifact (optional)
+
+If the user wants the quiz published as a Claude Artifact, publish the rendered
+HTML with `capabilities: {db: {}, user: {}}`. This keeps each signed-in viewer's
+progress in the artifact database; the HTML alone cannot enable it.
+
 ## Open the result
 
 Give the user the generated HTML path so they can open the offline quiz in

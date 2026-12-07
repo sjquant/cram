@@ -112,6 +112,7 @@
   "Explanation:": "Explication :",
   "Hint:": "Indice :",
   "Card {position} of {total}. {content}": "Carte {position} sur {total}. {content}",
+  "Progress could not be synced. It may be lost when you close the browser.": "La progression n’a pas pu être synchronisée. Elle risque d’être perdue à la fermeture du navigateur.",
   "Progress could not be saved. Try again.": "Impossible d’enregistrer la progression. Réessayez.",
   "basic": "simple",
   "mcq": "choix multiple",

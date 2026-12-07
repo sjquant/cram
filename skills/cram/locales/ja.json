@@ -112,6 +112,7 @@
   "Explanation:": "解説:",
   "Hint:": "ヒント:",
   "Card {position} of {total}. {content}": "{total}枚中{position}枚目。{content}",
+  "Progress could not be synced. It may be lost when you close the browser.": "進捗を同期できませんでした。ブラウザを閉じると失われる可能性があります。",
   "Progress could not be saved. Try again.": "進捗を保存できませんでした。もう一度お試しください。",
   "basic": "基本",
   "mcq": "選択式",

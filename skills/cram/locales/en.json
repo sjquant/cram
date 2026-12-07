@@ -112,6 +112,7 @@
   "Explanation:": "Explanation:",
   "Hint:": "Hint:",
   "Card {position} of {total}. {content}": "Card {position} of {total}. {content}",
+  "Progress could not be synced. It may be lost when you close the browser.": "Progress could not be synced. It may be lost when you close the browser.",
   "Progress could not be saved. Try again.": "Progress could not be saved. Try again.",
   "basic": "basic",
   "mcq": "mcq",
